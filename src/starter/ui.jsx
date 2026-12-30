@@ -43,7 +43,7 @@ export function FormError({ children }) {
 
 // Header and tabs for signed-in pages. `tabs` is [{ to, label }].
 export function Shell({ tabs = [], children }) {
-  const { profile, session, signOut } = useAuth()
+  const { profile, user, signOut } = useAuth()
   const here = window.location.pathname.replace(/\/+$/, '')
   async function out() { await signOut(); navigate('/', { replace: true }) }
   return (
@@ -54,7 +54,7 @@ export function Shell({ tabs = [], children }) {
           {tabs.map((t) => <Link key={t.to} to={t.to} aria-current={here === t.to ? 'page' : undefined}>{t.label}</Link>)}
           {profile?.is_admin && (here.startsWith('/admin') ? <Link to={config.appPath}>Back to app</Link> : <Link to="/admin">Admin</Link>)}
         </nav>
-        {session && <button className="st-btn st-btn--ghost st-btn--sm" onClick={out}>Sign out</button>}
+        {user && <button className="st-btn st-btn--ghost st-btn--sm" onClick={out}>Sign out</button>}
       </header>
       <main className="st-main">{children}</main>
       <Footer />

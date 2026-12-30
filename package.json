@@ -10,10 +10,15 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.js\"",
-    "test:db": "supabase/tests/run.sh"
+    "test:db": "db/tests/run.sh",
+    "start": "node server/index.js",
+    "reset-link": "node server/reset-link.js",
+    "test:api": "node --test --test-concurrency=1 \"server/**/*.test.js\""
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.1",
+    "bcryptjs": "^3.0.3",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,5 +28,8 @@
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
     "vite": "^8.4.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

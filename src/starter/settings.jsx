@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { config } from '../starter.config'
-import { sb } from './client'
+import { api } from './client'
 
 const defaults = { app_name: config.name, logo_url: null, accent: null, support_email: null, removal_days: config.removalDays, signups_enabled: true }
 const SettingsCtx = createContext({ settings: defaults, reload: () => {} })
@@ -10,8 +10,7 @@ const SettingsCtx = createContext({ settings: defaults, reload: () => {} })
 export function SettingsProvider({ children }) {
   const [saved, setSaved] = useState(null)
   const reload = useCallback(async () => {
-    if (!sb) return
-    const { data } = await sb.from('app_settings').select('*').maybeSingle()
+    const { data } = await api.from('app_settings').select('*').maybeSingle()
     if (data) setSaved(data)
   }, [])
   useEffect(() => { reload() }, [reload])

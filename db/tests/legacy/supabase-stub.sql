@@ -5,7 +5,7 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 create schema auth;
 create table auth.users (
-  id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb,
+  id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb, encrypted_password text,
   email_confirmed_at timestamptz, last_sign_in_at timestamptz, banned_until timestamptz,
   created_at timestamptz not null default now()
 );

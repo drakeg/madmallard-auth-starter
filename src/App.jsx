@@ -4,7 +4,7 @@ import { config } from './starter.config'
 import { Link, RemovalForm, Shell, recordView, useAuth, useSettings, useTitle } from './starter'
 
 export function Home() {
-  const { session } = useAuth()
+  const { user } = useAuth()
   const { settings } = useSettings()
   useTitle('Home')
   useEffect(() => recordView('/'), [])
@@ -12,10 +12,10 @@ export function Home() {
     <Shell tabs={[{ to: '/privacy', label: 'Privacy' }]}>
       <div className="st-head">
         <h1>{settings.app_name}</h1>
-        <p className="st-muted">Email and password accounts, first-run admin setup and an admin area for Supabase apps.</p>
+        <p className="st-muted">Email and password accounts, first-run admin setup and an admin area, on any PostgreSQL.</p>
       </div>
       <p className="st-row">
-        {session
+        {user
           ? <Link to={config.appPath} className="st-btn">Open the app</Link>
           : <><Link to="/signup" className="st-btn">Create account</Link><Link to="/login" className="st-btn st-btn--ghost">Sign in</Link></>}
       </p>
