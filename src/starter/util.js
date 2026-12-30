@@ -20,14 +20,14 @@ export function contrastOnWhite(hex) {
   return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
 }
 
-// Supabase error messages are fine for developers; everyone else gets plain ones.
+// One-time tokens arrive after the "#", as in /reset#token=abc.
+export const hashToken = (hash) => new URLSearchParams((hash || '').replace(/^#/, '')).get('token')
+
+// The server's messages for these codes are written for people. Anything else gets a plain one.
+const READABLE = new Set(['bad_email', 'weak_password', 'email_taken', 'setup_done', 'bad_login', 'disabled', 'unconfirmed',
+  'rate_limited', 'bad_token', 'no_mail', 'no_database', 'wrong_password', 'signed_out'])
 export function friendly(err) {
-  const m = (err?.message || '').toLowerCase()
-  if (m.includes('invalid login')) return 'That email and password don\'t match an account.'
-  if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link we sent.'
-  if (m.includes('already registered')) return 'An account already uses that email. Sign in or reset your password.'
-  if (m.includes('banned')) return 'This account is disabled. Email support if you think that\'s a mistake.'
-  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a minute and try again.'
-  if (m.includes('password')) return err.message
+  if (READABLE.has(err?.code)) return err.message
+  if (err?.message?.includes('signups are closed')) return 'New accounts are closed right now.'
   return 'Something went wrong. Check your connection and try again.'
 }

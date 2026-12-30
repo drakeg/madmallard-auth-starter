@@ -4,7 +4,7 @@ Read this before changing anything in this repo.
 
 ## What this is
 
-A copyable auth and admin starter for Mad Mallard apps (Vite, React, Supabase). `src/starter/` and the migration are the product. Everything else in `src/` is a demo.
+A copyable auth and admin starter for Mad Mallard apps (Vite, React, Node, PostgreSQL). `src/starter/`, `server/` and `db/` are the product. Everything else in `src/` is a demo.
 
 ## Standards
 
@@ -14,9 +14,9 @@ Follow the Mad Mallard Development Standards in https://github.com/drakeg/madmal
 
 - `src/starter.config.js`: per-app settings. The only starter file an app edits.
 - `src/starter/index.js`: the public API. Apps import from here only.
-- `src/starter/client.js`: Supabase client (publishable key from env), anonymous inserts, `q()`
-- `src/starter/auth.jsx`: `AuthProvider` and `useAuth` (session, profile with `is_admin`, recovery flag)
-- `src/starter/AuthPages.jsx`: sign up, sign in, reset, first-run setup, `RequireAuth`
+- `src/starter/client.js`: calls to the app's own API: `auth`, `api.from()`, `api.rpc()`, `q()`
+- `src/starter/auth.jsx`: `AuthProvider` and `useAuth` (user, profile with `is_admin`, whether email works)
+- `src/starter/AuthPages.jsx`: sign up, sign in, reset, confirm, first-run setup, `RequireAuth`
 - `src/starter/Admin.jsx`: users, stats, removal requests, settings, activity, plus app pages passed in as `adminPages`
 - `src/starter/settings.jsx`: branding and settings from `app_settings`, over the config defaults
 - `src/starter/routes.jsx`: `starterRoute(path)`, which returns a page or null
@@ -24,28 +24,35 @@ Follow the Mad Mallard Development Standards in https://github.com/drakeg/madmal
 - `src/starter/track.js`: UTM capture, A/B version, `recordView()`
 - `src/starter/util.js`: pure helpers with tests
 - `src/App.jsx`, `src/main.jsx`: the demo app
-- `supabase/migrations/`: schema, RLS and functions
-- `supabase/tests/`: runs the migration on plain Postgres and checks every rule
+- `server.config.js`: the tables and functions a browser may reach. Belongs to the app.
+- `server/api.js`: accounts, sessions, rate limits and data access. `password.js`, `mail.js`, `data.js` and `migrate.js` support it.
+- `server/index.js` (Node), `api/index.js` (Vercel) and `vite.config.js` (development) all run the same API
+- `db/migrations/`: schema, RLS and functions, applied once each by `server/migrate.js`
+- `db/convert-supabase.sql`: moves an existing Supabase Auth app over
+- `db/tests/`, `server/api.test.js`: database rules and end-to-end API tests
 
 ## Rules for the starter folder
 
 - Nothing app-specific goes in `src/starter/`. Add a config option, a parameter or a database hook instead.
+- Authentication stays in this repo's own code and tables. Never add a vendor's auth service.
 - Every CSS class and variable starts with `st-`, so it can't clash with an app's styles.
 - No new runtime dependencies without a strong reason.
 - Once an app has applied a migration, don't edit it. Add a new one.
 
 ## Data and security rules
 
-- Every table has RLS. Never add a policy without a `to authenticated` or `to anon` role and an owner or admin check.
-- Supabase grants new tables and functions to `anon` and `authenticated` by default. Revoke by name, then grant only what's needed. Writes use column-level grants.
+- Every table has RLS. Never add a policy without a `to app_user` or `to app_anon` role and an owner or admin check.
+- PostgreSQL lets everyone execute new functions. Revoke by name, then grant only what's needed to `app_anon` or `app_user`.
+- Browser requests only ever run through `asUser()`. Nothing in `app_auth` is granted to those roles except `app_auth.uid()`.
+- Session cookies and emailed tokens are stored as hashes. Never log a token, password or email address. Writes use column-level grants.
 - Admin is checked server-side with `public.is_admin()` in every admin function and policy. Hiding a page in React is not a security control.
 - `is_admin`, `is_owner` and `disabled_at` are never writable from the browser.
 - First admin: `/setup` signs up with `setup_admin=true`, which only counts while no admin exists. An advisory lock makes simultaneous attempts take turns. No setup token, by design.
 - Only the owner can change roles or disable an admin. Being an admin doesn't make someone the owner.
 - Every admin function that changes something calls `log_admin()`. Never write an email address or a secret into the log.
 - `app_settings` is public. Don't add anything private to it.
-- The publishable key is safe in the browser. Never commit a secret or service-role key.
-- Any SQL change needs a matching check in `supabase/tests/starter.test.sql`.
+- No secret belongs in the browser: never prefix one with `VITE_`.
+- Any SQL change needs a matching check in `db/tests/starter.test.sql`, and any API change a check in `server/api.test.js`.
 
 ## Portability and branding
 
@@ -70,6 +77,7 @@ npm run lint
 npm test
 npm run build
 npm run test:db
+TEST_DATABASE_URL=postgres://... npm run test:api
 ```
 
 Check every UI change at 1360px and 390px wide, including `/setup` and `/admin`.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './auth'
-import { sb, q } from './client'
+import { api, q } from './client'
 import { useSettings } from './settings'
 import { Field, FormError, Shell, useTitle } from './ui'
 import { EMAIL_RE, contrastOnWhite } from './util'
@@ -17,18 +17,18 @@ function Users() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(async (text = '') => {
-    try { setRows(await q(sb.rpc('admin_users', { q: text }))) } catch { setError('Couldn\'t load users.') }
+    try { setRows(await q(api.rpc('admin_users', { q: text }))) } catch { setError('Couldn\'t load users.') }
   }, [])
   useEffect(() => { load() }, [load])
 
   async function setDisabled(r, disabled) {
     if (!window.confirm(`${disabled ? 'Disable' : 'Re-enable'} ${r.email}?`)) return
-    try { await q(sb.rpc('admin_set_disabled', { target: r.user_id, disabled })); setError(''); load(query) } catch (e) { setError(e.message) }
+    try { await q(api.rpc('admin_set_disabled', { target: r.user_id, disabled })); setError(''); load(query) } catch (e) { setError(e.message) }
   }
 
   async function setAdmin(r, makeAdmin) {
     if (!window.confirm(makeAdmin ? `Make ${r.email} an admin? They'll see every user and can disable accounts and delete data.` : `Remove admin access from ${r.email}?`)) return
-    try { await q(sb.rpc('admin_set_admin', { target: r.user_id, make_admin: makeAdmin })); setError(''); load(query) } catch (e) { setError(e.message) }
+    try { await q(api.rpc('admin_set_admin', { target: r.user_id, make_admin: makeAdmin })); setError(''); load(query) } catch (e) { setError(e.message) }
   }
 
   return (
@@ -75,7 +75,7 @@ function Stats() {
   const [error, setError] = useState('')
   useEffect(() => {
     let stale = false
-    q(sb.rpc('admin_stats', { days })).then(
+    q(api.rpc('admin_stats', { days })).then(
       (data) => { if (!stale) { setRows(data); setError('') } },
       () => { if (!stale) setError('Couldn\'t load stats.') },
     )
@@ -130,7 +130,7 @@ function Removals() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
-    try { setRows(await q(sb.from('removal_requests').select('*').order('created_at', { ascending: false }).limit(500))) } catch { setError('Couldn\'t load removal requests.') }
+    try { setRows(await q(api.from('removal_requests').select('*').order('created_at', { ascending: false }).limit(500))) } catch { setError('Couldn\'t load removal requests.') }
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -139,7 +139,7 @@ function Removals() {
       ? `Delete all data for ${r.email}? This includes their account if they have one, and it can't be undone. Anyone can submit this form, so check with the owner of the address first.`
       : `Mark the request from ${r.email} handled without deleting anything?`
     if (!window.confirm(msg)) return
-    try { await q(sb.rpc('admin_handle_removal', { request_id: r.id, delete_data: deleteData })); setError(''); load() } catch (e) { setError(e.message) }
+    try { await q(api.rpc('admin_handle_removal', { request_id: r.id, delete_data: deleteData })); setError(''); load() } catch (e) { setError(e.message) }
   }
 
   return (
@@ -189,7 +189,7 @@ function Settings() {
     setErrs(x)
     if (Object.keys(x).length) return
     try {
-      await q(sb.rpc('admin_save_settings', {
+      await q(api.rpc('admin_save_settings', {
         p_app_name: v.app_name, p_logo_url: v.logo_url || '', p_accent: v.accent || '',
         p_support_email: v.support_email || '', p_removal_days: days, p_signups_enabled: v.signups_enabled,
       }))
@@ -219,7 +219,7 @@ function Settings() {
 function Activity() {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
-  useEffect(() => { q(sb.rpc('admin_activity')).then(setRows, () => setError('Couldn\'t load activity.')) }, [])
+  useEffect(() => { q(api.rpc('admin_activity')).then(setRows, () => setError('Couldn\'t load activity.')) }, [])
   return (
     <>
       <div className="st-head"><h1>Activity</h1><p className="st-muted">The last 200 changes made by admins.</p></div>

@@ -10,11 +10,21 @@
 - [x] Database tests on plain Postgres, unit tests, CI
 - [x] Adoption guide
 - [x] Portability notes and neutral default branding
-- [ ] Run it against a live Supabase project, including real confirmation and reset emails
 
-Done when: a fresh Supabase project plus this repo gives a working admin in a few minutes.
+Done when: a fresh database plus this repo gives a working admin in a few minutes.
 
-## Sprint 1: first adoption
+## Sprint 1: own authentication
+
+- [x] Built-in accounts, sessions, email links and rate limits on plain PostgreSQL
+- [x] Same API on Node, Vercel and the Vite dev server
+- [x] Converter for apps on Supabase Auth, keeping accounts and passwords
+- [x] API, database and browser tests
+- [ ] First live deployment with real email
+
+## Sprint 2: move the apps over
+
+- [ ] ChaseList
+- [ ] Stopover
 
 - [ ] Move PitchKit onto the starter (see ADOPTION.md)
 - [ ] Decide whether Lost Plates needs user accounts, and so a move to this stack

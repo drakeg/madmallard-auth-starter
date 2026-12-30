@@ -1,12 +1,12 @@
 # Adopting the starter
 
-For Vite + React apps on Supabase.
+For Vite + React apps on any PostgreSQL 15+.
 
 ## Steps
 
-1. Copy `src/starter/`, `src/starter.config.js` and `supabase/migrations/20261222000000_auth_admin_starter.sql`. If your newest migration is dated later, rename the copy so it runs last.
-2. `npm install @supabase/supabase-js`, and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
-3. Edit `src/starter.config.js`: app name, `appPath`, storage prefix, sign-up fields.
+1. Copy `server/`, `api/`, `db/`, `src/starter/`, `src/starter.config.js`, `server.config.js`, `vite.config.js` and `vercel.json`. Put your own tables in later files, such as `db/migrations/0003_things.sql`.
+2. `npm install pg bcryptjs nodemailer`, and set `DATABASE_URL` on the server. See `.env.example`.
+3. Edit `src/starter.config.js` (app name, `appPath`, storage prefix, sign-up fields) and `server.config.js` (the tables and functions the browser may reach).
 4. Wrap the app in `AuthProvider` and hand paths to the starter first:
 
    ```jsx
@@ -19,22 +19,22 @@ For Vite + React apps on Supabase.
 5. Make sure the host rewrites unknown paths to `index.html` (`vercel.json` here does).
 6. Call `recordView('/')` on your front page for the stats, and put `<RemovalForm />` on your privacy page.
 7. Match your app's look by setting the `--st-*` variables on `:root` in your own CSS. Admins can change the name, logo and accent color at `/admin/settings`. If your repo has its own license, update `license` in the config.
-8. In Supabase, under Authentication: turn on "Confirm email", set the Site URL, and allow redirects to `<appPath>`, `/admin` and `/reset`. Set up custom SMTP before launch, because the built-in mailer is for testing.
-9. Apply the migration, deploy, and create the admin at `/setup` immediately.
+8. Optional: set `SMTP_URL`, `MAIL_FROM` and `APP_URL` to confirm new addresses and let people reset their own password.
+9. Deploy, and create the admin at `/setup` immediately. Migrations run on the first request.
 
-To update later, replace `src/starter/` with the new version. Keep app changes out of that folder.
+To update later, replace `server/`, `src/starter/` and the starter's own files in `db/` with the new version. Keep app changes out of them.
 
 ## Your own tables
 
-Use `is_active()` in every policy, so a disabled user is shut out before their token expires:
+Use `is_active()` in every policy, so the rule holds in the database too:
 
 ```sql
-create policy "own notes" on public.notes for all to authenticated
-  using (user_id = (select auth.uid()) and public.is_active())
-  with check (user_id = (select auth.uid()) and public.is_active());
+create policy "own notes" on public.notes for all to app_user
+  using (user_id = (select app_auth.uid()) and public.is_active())
+  with check (user_id = (select app_auth.uid()) and public.is_active());
 ```
 
-Reference `auth.users (id) on delete cascade` so a removal request deletes the rows.
+Then grant the table to `app_user` and add it to `server.config.js`. Reference `app_auth.users (id) on delete cascade` so a removal request deletes the rows.
 
 To create app rows at sign-up, add your own trigger on `public.profiles` rather than editing the starter's:
 
@@ -43,17 +43,17 @@ create function public.create_workspace() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.workspaces (owner_id, name)
-  select new.id, left(coalesce(u.raw_user_meta_data->>'workspace', ''), 120) from auth.users u where u.id = new.id;
+  select new.id, left(coalesce(u.raw_user_meta_data->>'workspace', ''), 120) from app_auth.users u where u.id = new.id;
   return new;
 end $$;
-revoke all on function public.create_workspace() from public, anon, authenticated;
+revoke all on function public.create_workspace() from public;
 create trigger create_workspace after insert on public.profiles
   for each row execute function public.create_workspace();
 ```
 
 ## Closing sign-ups
 
-Turning off "Let new people sign up" makes the database refuse every new account, including ones created or invited from the Supabase dashboard.
+Turning off "Let new people sign up" makes the database refuse every new account, whatever creates it.
 
 ## Removal requests
 
@@ -69,7 +69,13 @@ Back each one with a policy or function that checks `public.is_admin()`.
 
 ## Admin recovery
 
-If the first admin mistyped their email or lost access, sign up normally with the right address, confirm it, then run this in the Supabase SQL editor:
+Locked out, or email isn't set up? On any machine that can reach the database:
+
+```bash
+DATABASE_URL=postgres://... npm run reset-link -- you@example.com https://your-site.example
+```
+
+It prints a link that works once, for an hour. If the first admin mistyped their email, sign up normally with the right address and then run:
 
 ```sql
 update public.profiles set is_admin = true, is_owner = true where email = 'you@example.com';
@@ -77,22 +83,18 @@ update public.profiles set is_admin = true, is_owner = true where email = 'you@e
 
 To add ordinary admins, the owner uses **Make admin** at `/admin`.
 
-## PitchKit
+## Moving an app off Supabase Auth
 
-PitchKit already has accounts, a token-based `/setup` and a `public.admins` table. The migration applies cleanly on top of its schema.
+The database can stay where it is. Supabase works as plain PostgreSQL.
 
-- In the same migration, right after the starter's SQL, carry the admin over as owner. Otherwise `/setup` reopens:
+1. Follow the steps above. Rewrite the app's old migrations for fresh installs: `auth.uid()` becomes `app_auth.uid()`, `auth.users` becomes `app_auth.users`, `authenticated` becomes `app_user` and `anon` becomes `app_anon`.
+2. List those files in `db/supabase-baseline.json`. They're marked as applied on a converted database instead of running again.
+3. Replace `supabase.from()` and `.rpc()` with `api.from()` and `api.rpc()`. Related rows inside `select()` aren't supported, so use a second query or an SQL function.
+4. Back up the database.
+5. Set `DATABASE_URL` for production and deploy. The first request copies the accounts, moves foreign keys, policies, functions, triggers and grants over, and marks the old migrations as applied, all in one transaction. If anything can't be converted, nothing changes and the server log says why.
 
-  ```sql
-  update public.profiles set is_admin = true, is_owner = true where id in (select user_id from public.admins);
-  ```
+People keep their password and sign in again once. Preview deployments refuse to convert, so they can't break the live site.
 
-- Replace `src/auth/` with the starter. This drops the setup token.
-- PitchKit offers emailed sign-in links and the starter doesn't. Keep that option in PitchKit, or point those users to `/reset` to set a password.
-- Turn `src/lib/supabase.js` into `export { sb as supabase } from '../starter/client'` so there's only one client.
-- Its visits live in `page_visits` with a `ref` column. Either switch to `recordView()` or keep its own funnel view; `/admin/stats` reads `page_views`.
-- Add `public.is_active()` to the `prospects` policy.
+After that, Supabase's own API roles have no access to the app's tables, so the old version of the site stops working. To go back, restore the backup from step 4. `auth.users` isn't changed, apart from the app's own triggers moving off it. Once you're happy, you can delete its rows.
 
-## Lost Plates
-
-Lost Plates is static HTML with Vercel functions on Neon, so these files don't drop in. It already has first-run setup, sign-in and an admin page of its own. Adopting the starter means moving it to Vite, React and Supabase first, which is only worth doing if it needs public user accounts.
+Edge Functions, Storage and Realtime are separate Supabase features and need their own replacement.

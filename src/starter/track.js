@@ -2,7 +2,7 @@
 // The only thing kept on the device is the variant (localStorage), so a visitor
 // sees the same version on every visit.
 import { config } from '../starter.config'
-import { anonInsert, configured } from './client'
+import { anonInsert } from './client'
 import { cleanTag } from './util'
 
 function readUtm() {
@@ -40,7 +40,7 @@ export function signupMeta(extra = {}) {
 
 // One row per browser session per page. admin_stats() counts views of "/".
 export function recordView(path = window.location.pathname) {
-  if (!configured || optedOut()) return
+  if (optedOut()) return
   try {
     const key = `${config.storagePrefix}_viewed:${path}`
     if (sessionStorage.getItem(key)) return
