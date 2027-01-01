@@ -11,6 +11,8 @@ const URL_ = process.env.TEST_DATABASE_URL
 const skip = URL_ ? false : 'TEST_DATABASE_URL is not set'
 let base, server, handle, closePool, admin
 const mails = []
+const PAD = 300
+let sendMail = async (m) => { mails.push(m) }
 const sql = (q, p) => admin.query(q, p)
 
 // One browser: keeps its cookie.
@@ -32,13 +34,13 @@ const clearLimits = () => sql('delete from app_auth.attempts')
 before(async () => {
   if (skip) return
   process.env.DATABASE_URL = URL_
-  nodemailer.createTransport = () => ({ sendMail: async (m) => { mails.push(m) } })
+  nodemailer.createTransport = () => ({ sendMail: (m) => sendMail(m) })
   admin = new pg.Pool({ connectionString: URL_, max: 2 })
   await sql('drop schema if exists app_auth cascade; drop schema public cascade; create schema public')
   const { createApi } = await import('./api.js')
   const { nodeHandler } = await import('./node.js')
   ;({ closePool } = await import('./db.js'))
-  handle = createApi(config)
+  handle = createApi(config, { pad: PAD })
   server = http.createServer(nodeHandler(handle))
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}`
@@ -166,6 +168,29 @@ test('email on: confirm first, links work once, reset signs out everyone', { ski
     await sql("update app_auth.tokens set expires_at = now() - interval '1 second'")
     assert.equal((await d('auth/reset', { token: lastToken(), password: 'brand new pw 3' })).error.code, 'bad_token', 'expired')
   } finally { mailOff() }
+})
+
+test('email forms answer the same, in the same time, whether or not there is an account', { skip }, async () => {
+  await clearLimits(); mailOn()
+  const ok = sendMail
+  try {
+    await browser()('auth/signup', { email: 'known@example.com', password: PW })
+    const ask = async (route, body) => {
+      const start = performance.now()
+      const { status, data } = await browser()(route, body)
+      assert.ok(performance.now() - start >= PAD - 5, `${route} waits`)
+      return { status, data }
+    }
+    for (const broken of [false, true]) {
+      if (broken) sendMail = async () => { throw Object.assign(new Error('down'), { code: 'ECONNECTION' }) }
+      for (const route of ['auth/forgot', 'auth/resend']) {
+        assert.deepEqual(await ask(route, { email: 'known@example.com' }), await ask(route, { email: 'nobody@example.com' }), route)
+      }
+      await sql("update app_auth.users set email_confirmed_at = now() where email = 'known@example.com'")
+      assert.deepEqual(await ask('auth/signup', { email: 'known@example.com', password: PW }), await ask('auth/signup', { email: `new${broken}@example.com`, password: PW }))
+      await clearLimits()
+    }
+  } finally { sendMail = ok; mailOff() }
 })
 
 test('accounts from Supabase keep their password and get rehashed', { skip }, async () => {

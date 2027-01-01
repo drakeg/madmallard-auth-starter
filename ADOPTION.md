@@ -1,6 +1,6 @@
 # Adopting the starter
 
-For Vite + React apps on any PostgreSQL 15+.
+For Vite + React apps on any PostgreSQL 15+: your own server, Docker or Neon. No outside login service.
 
 ## Steps
 
@@ -19,7 +19,7 @@ For Vite + React apps on any PostgreSQL 15+.
 5. Make sure the host rewrites unknown paths to `index.html` (`vercel.json` here does).
 6. Call `recordView('/')` on your front page for the stats, and put `<RemovalForm />` on your privacy page.
 7. Match your app's look by setting the `--st-*` variables on `:root` in your own CSS. Admins can change the name, logo and accent color at `/admin/settings`. If your repo has its own license, update `license` in the config.
-8. Optional: set `SMTP_URL`, `MAIL_FROM` and `APP_URL` to confirm new addresses and let people reset their own password.
+8. Optional: set `SMTP_URL`, `MAIL_FROM` and `APP_URL` to confirm new addresses and let people reset their own password. Forms that send email take at least two seconds, so they don't reveal who has an account; allow for that in your own tests with `createApi(config, { pad: 0 })`. If mail can't be sent, the person sees the usual message and the server log has the reason.
 9. Deploy, and create the admin at `/setup` immediately. Migrations run on the first request.
 
 To update later, replace `server/`, `src/starter/` and the starter's own files in `db/` with the new version. Keep app changes out of them.
