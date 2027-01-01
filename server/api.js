@@ -16,6 +16,7 @@ const HOURS = { confirm: 24, email: 24, reset: 1 }
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 const newToken = () => randomBytes(32).toString('base64url')
 const db = (sql, params) => getPool().query(sql, params)
+const sleep = (ms) => new Promise((done) => { setTimeout(done, ms) })
 
 const cleanEmail = (v) => {
   const e = typeof v === 'string' ? v.trim().toLowerCase() : ''
@@ -42,7 +43,12 @@ async function limit(key, max, seconds) {
 
 const publicUser = (u) => ({ id: u.id, email: u.email })
 
-export function createApi(config) {
+// `pad` is the least time, in milliseconds, that a form answering about an address takes.
+export function createApi(config, { pad = 2000 } = {}) {
+  // Sending mail is slow and can fail, and it only happens for some addresses. Taking the same
+  // time and giving the same answer either way keeps these forms from revealing who has an account.
+  const quietly = (work) => Promise.all([sleep(pad), work().catch((e) => console.error('email not sent:', e.code || '', e.responseCode || ''))])
+
   const secure = (ctx) => ctx.url.protocol === 'https:'
   // __Host- cookies can't be set or overwritten by another subdomain.
   const cookieName = (ctx) => (secure(ctx) ? '__Host-session' : 'session')
@@ -106,6 +112,7 @@ export function createApi(config) {
       const hash = await hashPassword(password)
       // The person installing the app gets in right away; there may be no email set up yet.
       const confirmFirst = mailEnabled() && !setup
+      if (confirmFirst) await limit(`mail:${email}`, 5, HOUR)
       const token = await tx(async (c) => {
         if (setup) {
           await c.query("select pg_advisory_xact_lock(hashtext('starter_first_admin'))")
@@ -129,7 +136,7 @@ export function createApi(config) {
         return null
       })
       if (!confirmFirst) return { user: ctx.user }
-      if (token) { await limit(`mail:${email}`, 5, HOUR); await mail('confirm', email, token) }
+      await quietly(async () => { if (token) await mail('confirm', email, token) })
       return { user: null, confirm: true }
     },
 
@@ -169,8 +176,10 @@ export function createApi(config) {
       await limit(`mail-ip:${ctx.ip}`, 20, HOUR)
       await limit(`mail:${email}`, 5, HOUR)
       if (!mailEnabled()) throw new ApiError(409, 'no_mail', 'Email isn\'t set up on this site.')
-      const { rows: [u] } = await db('select id from app_auth.users where lower(email) = $1 and email_confirmed_at is null', [email])
-      if (u) await mail('confirm', email, await tx((c) => issueToken(c, u.id, 'confirm')))
+      await quietly(async () => {
+        const { rows: [u] } = await db('select id from app_auth.users where lower(email) = $1 and email_confirmed_at is null', [email])
+        if (u) await mail('confirm', email, await tx((c) => issueToken(c, u.id, 'confirm')))
+      })
       return {}
     },
 
@@ -191,8 +200,10 @@ export function createApi(config) {
       if (!mailEnabled()) throw new ApiError(409, 'no_mail', 'Email isn\'t set up on this site. Ask support to reset your password.')
       await limit(`mail-ip:${ctx.ip}`, 20, HOUR)
       await limit(`mail:${email}`, 5, HOUR)
-      const { rows: [u] } = await db('select id from app_auth.users where lower(email) = $1 and (banned_until is null or banned_until < now())', [email])
-      if (u) await mail('reset', email, await tx((c) => issueToken(c, u.id, 'reset')))
+      await quietly(async () => {
+        const { rows: [u] } = await db('select id from app_auth.users where lower(email) = $1 and (banned_until is null or banned_until < now())', [email])
+        if (u) await mail('reset', email, await tx((c) => issueToken(c, u.id, 'reset')))
+      })
       return {}
     },
 
@@ -232,7 +243,7 @@ export function createApi(config) {
       const taken = (await db('select 1 from app_auth.users where lower(email) = $1 and id <> $2', [email, u.id])).rows[0]
       if (mailEnabled()) {
         await limit(`mail:${email}`, 5, HOUR)
-        if (!taken) await mail('email', email, await tx((c) => issueToken(c, u.id, 'email', email)))
+        await quietly(async () => { if (!taken) await mail('email', email, await tx((c) => issueToken(c, u.id, 'email', email))) })
         return { confirm: true }
       }
       if (taken) throw new ApiError(409, 'email_taken', 'Another account already uses that email.')

@@ -46,6 +46,7 @@ Follow the Mad Mallard Development Standards in https://github.com/drakeg/madmal
 - Browser requests only ever run through `asUser()`. Nothing in `app_auth` is granted to those roles except `app_auth.uid()`.
 - Session cookies and emailed tokens are stored as hashes. Never log a token, password or email address. Writes use column-level grants.
 - Admin is checked server-side with `public.is_admin()` in every admin function and policy. Hiding a page in React is not a security control.
+- Anything that answers about an email address goes through `quietly()` in `server/api.js`, so time and errors don't reveal who has an account.
 - `is_admin`, `is_owner` and `disabled_at` are never writable from the browser.
 - First admin: `/setup` signs up with `setup_admin=true`, which only counts while no admin exists. An advisory lock makes simultaneous attempts take turns. No setup token, by design.
 - Only the owner can change roles or disable an admin. Being an admin doesn't make someone the owner.

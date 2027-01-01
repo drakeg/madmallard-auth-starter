@@ -23,7 +23,7 @@ Done when: a fresh database plus this repo gives a working admin in a few minute
 
 ## Sprint 2: move the apps over
 
-- [ ] ChaseList
+- [x] ChaseList: same `server/` and login tables, its own pages
 - [ ] Stopover
 
 - [ ] Move PitchKit onto the starter (see ADOPTION.md)
